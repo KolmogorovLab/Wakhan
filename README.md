@@ -143,7 +143,7 @@ python wakhan.py cna --threads 16 --reference  ${REF_FASTA}  --target-bam ${BAM_
 
 ## Useful optional parameters
 
-* `--contigs` List of contigs (chromosomes, default: chr1-22,chrX) to be included in the plots [e.g., chr1-22,chrX,chrY], Note: Please use 1-22,X [e.g., 1-22,X,Y] in case REF, BAM, and VCFs entries don't contain `chr` name/notion, same should be observed in `--centromere-bed` and `--cancer-genes` params in case no `chr` in names, use `*_nochr.bed` instead available in `src/annotations` or customized.
+* `--contigs` List of contigs (chromosomes, default: chr1-22,chrX) to be included in the plots [e.g., chr1-22,chrX,chrY], Note: Please use 1-22,X [e.g., 1-22,X,Y] in case REF, BAM, and VCFs entries don't contain `chr` name/notion. The `chr` prefix in `--centromere-bed` and `--cancer-genes` files is matched to `--contigs` automatically.
 
 * `--use-sv-haplotypes` To use phased Severus SV/breakpoints [default: disabled]
 
@@ -151,9 +151,9 @@ python wakhan.py cna --threads 16 --reference  ${REF_FASTA}  --target-bam ${BAM_
 
 * `--cut-threshold` Maximum cut threshold for coverage (readdepth) plots [default: auto-inferred from longest segments]
 
-* `--centromere-bed` Path to centromere annotations BED file [default: annotations/grch38.cen_coord.curated.bed]
+* `--centromere-bed` Path to centromere annotations BED file [default: annotations/grch38.cen_coord.curated.bed; GRCh37 and T2T-CHM13 versions are also available in `src/annotations`]
 
-* `--cancer-genes` Path to Cancer Genes in TSV format to display in CNA plots [default: annotations/COSMIC_cancer_genes.tsv]
+* `--cancer-genes` Path to genes BED file (chr, start, end, gene name) to display in CNA plots [default: annotations/cancer_genes_hg38.bed]
 
 * `--pdf-enable` Enabling PDF output for plots
 
@@ -182,11 +182,14 @@ User can input both `--ploidy-range` [default: 1.0-5.5 -> [min-max]] and `--puri
 
 ##### Genes/copy number annotations
 
-By default, Wakhan uses [COSMIC](https://cancer.sanger.ac.uk/cosmic) cancer census genes (100 genes freely available) to display corresponding copy number states in `genes/genes_copynumber_states.html` file (inside each solution directory).
-Complete COSMIC academic/research purpose cancer census genes set (Cosmic_CancerGeneCensus_v101_GRCh38.tsv) could be downloaded from [COSMIC](https://cancer.sanger.ac.uk/cosmic/download/cosmic/v101/cancergenecensus).
-Please run the `scripts/cosmic.py` to extract the required fields and then input resultant `cosmic_genes.tsv` in param `--user-input-genes`.
-Alternatively, user can also input path through param `--user-input-genes` to custom input genes/subset of genes [examples in src\annotations\user_input_genes_example_<N>.bed] bed file these genes will be used in plots instead of default COSMIC cancer genes.
-grch38 reference genes will be use as default, user can input alternate (i.e, chm13) `--reference-name` to change to T2T-CHM13 coordinates instead. 
+By default, Wakhan displays copy number states of ~1,250 curated cancer genes (oncogenes, tumor suppressors and fusion partners compiled from OncoKB, MSK-IMPACT/MSK-HEME and FoundationOne/FoundationOne Heme panels, CIViC, Vogelstein et al. 2013 and literature) in `genes/genes_copynumber_states.html` file (inside each solution directory). Default gene coordinates are GRCh38 (GENCODE v46).
+
+Default gene and centromere annotations are for GRCh38. For other references, Wakhan will stop and ask for matching annotations; the same gene set is shipped for GRCh37 and T2T-CHM13:
+* GRCh37: `--cancer-genes src/annotations/cancer_genes_grch37.bed --centromere-bed src/annotations/grch37.cen_coord.bed`
+* T2T-CHM13: `--cancer-genes src/annotations/cancer_genes_chm13.bed --centromere-bed src/annotations/chm13v2_cen_coord.bed`
+
+A custom gene set can be provided through `--cancer-genes` as a 4-column tab-separated BED file (`chr  start  end  gene_name`, no header). `scripts/build_cancer_genes.py` builds such a file from a gene list and a GENCODE annotation.
+To use the complete COSMIC Cancer Gene Census (Cosmic_CancerGeneCensus_v101_GRCh38.tsv, available for academic use from [COSMIC](https://cancer.sanger.ac.uk/cosmic/download/cosmic/v101/cancergenecensus)), run `scripts/cosmic.py` and pass the resulting `cosmic_genes.bed` to `--cancer-genes`.
 
 
 ##### Quick-run if coverage/pileup data is already available

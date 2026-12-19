@@ -22,7 +22,7 @@ from src.output.genes import update_genes_phase_corrected_coverage
 from src.output.compressed_output import create_hiscanner_plot_data_archives
 from src.output.writers import write_copynumber_segments_csv, write_unphased_copynumber_segments_csv, write_segments_coverage_dict
 from src.utils.chromosome import get_contigs_list, centromere_regions_blacklist, centromere_regions_blacklist_bins, csv_df_chromosomes_sorter, \
-        df_chromosomes_sorter, extract_centromere_regions
+        df_chromosomes_sorter, extract_centromere_regions, match_chr_naming
 from src.coverage.binning import get_chromosomes_bins_bam, get_chromosomes_bins
 from src.coverage.processing import seperate_dfs_coverage, flatten_smooth
 from src.coverage.segmentation import adjust_diversified_segments, merge_adjacent_regions_cn, merge_adjacent_regions_cn_unphased, adjust_bps_cn_segments_boundries
@@ -239,7 +239,6 @@ def build_parser():
     DEFAULT_CONTIGS = 'chr1-22,chrX' #('chr1-22' '1-22') ('chr1-22,chrX' '1-22,X')
     DEFAULT_PURITY = '0.25-1.0'
     DEFAULT_PLOIDY = '1.0-5.5'
-    DEFAULT_REF = 'grch38'
 
     global_parser = argparse.ArgumentParser(prog="wakhan", description="Wakhan plots coverage and copy number profiles from a bam and phased VCF files",
                                             formatter_class=argparse.ArgumentDefaultsHelpFormatter)
@@ -272,8 +271,8 @@ def build_parser():
     global_parser.add_argument("--centromere-bed", dest="centromere", metavar="path", default=None,
                                help="Path to custom centromere annotations BED file")
     global_parser.add_argument("--cancer-genes", dest="cancer_genes", metavar="path", default=None,
-                               help="Path to custom Genes TSV file (e.g. COSMIC)")
-    global_parser.add_argument("--reference-name", dest="reference_name", default=DEFAULT_REF, help="Reference name")
+                               help="Path to custom genes BED file (chr, start, end, gene name) to display in plots "
+                                    "[default: annotations/cancer_genes_hg38.bed]")
     global_parser.add_argument("--genome-name", dest="genome_name", default='Sample', help="Genome sample/cell line name to be displayed on plots")
     global_parser.add_argument("--contigs", dest="contigs", default=DEFAULT_CONTIGS,
                                help="List of contigs to be included in the plots, default chr1-22,chrX [e.g., chr1-22,X,Y], Must be consistent with chr/nochr notation in input files")
@@ -334,11 +333,6 @@ def build_parser():
     #no exposure, debugging option
     global_parser.add_argument("--first-copy-breakpoints-filter", dest="first_copy_breakpoints_filter", default=0, metavar="int",
                                type=int, help=argparse.SUPPRESS)
-
-    #Unused, OLD help: Path to user input genes names in *.bed file [each name in a single line (annotations/user_input_genes_example_1.bed),
-    #or tab delimated genes etries (annotations/user_input_genes_example_2.bed)],
-    #these genes will be used in plots instead of default COSMIC cancer genes
-    global_parser.add_argument("--user-input-genes", dest="user_input_genes", metavar="path", help=argparse.SUPPRESS)
 
     #always enabled
     global_parser.add_argument('--copynumbers-subclonal-enable', action="store_true", dest="copynumbers_subclonal_enable", default=True,
@@ -428,12 +422,30 @@ def main(argv=None):
         os.mkdir(args.out_dir_plots+'/data')
 
     annotations = os.path.join(os.path.dirname(__file__), "annotations")
+    default_annotations = []
     if args.cancer_genes is None:
-        args.cancer_genes = os.path.join(annotations, "COSMIC_cancer_genes.tsv")
+        args.cancer_genes = os.path.join(annotations, "cancer_genes_hg38.bed")
+        default_annotations.append("--cancer-genes")
     if args.centromere is None:
         args.centromere = os.path.join(annotations, "grch38.cen_coord.curated.bed")
+        default_annotations.append("--centromere-bed")
 
     test_input_files(args)
+
+    #default annotations are GRCh38, other references need them provided explicitly
+    if default_annotations and not is_grch38_bam(args.target_bam[0]):
+        logger.error('Input BAM does not look like GRCh38 (chr1 length differs), but default GRCh38 annotations are used for: ' +
+                     ', '.join(default_annotations) + '. Please provide annotations matching your reference, e.g. for '
+                     'GRCh37: --cancer-genes ' + os.path.join(annotations, "cancer_genes_grch37.bed") +
+                     ' --centromere-bed ' + os.path.join(annotations, "grch37.cen_coord.bed") + '; for '
+                     'T2T-CHM13: --cancer-genes ' + os.path.join(annotations, "cancer_genes_chm13.bed") +
+                     ' --centromere-bed ' + os.path.join(annotations, "chm13v2_cen_coord.bed"))
+        return 1
+
+    #convert genes/centromere annotations to the chr/nochr notation of --contigs
+    use_chr = 'chr' in args.contigs
+    args.cancer_genes = match_chr_naming(args.cancer_genes, args.out_dir_plots + '/data/cancer_genes.bed', use_chr)
+    args.centromere = match_chr_naming(args.centromere, args.out_dir_plots + '/data/centromere.bed', use_chr)
 
     #grch37/grch38 chr notations check
     if ref_bam_vcfs_nomenclature_check(args) == False:
@@ -744,9 +756,26 @@ def extract_breakpoints_additional(args):
 
 
 
+GRCH38_CHR1_LENGTH = 248956422
+
+def is_grch38_bam(bam_path):
+    """
+    Checks chr1 length in the BAM header against GRCh38. Returns True if chr1 is not found
+    or the header can't be read (no basis to reject)
+    """
+    try:
+        with pysam.AlignmentFile(bam_path, check_sq=False) as bam:
+            lengths = dict(zip(bam.references, bam.lengths))
+    except (ValueError, OSError) as e:
+        logger.warning('Could not read BAM header for reference check: ' + str(e))
+        return True
+    chr1_length = lengths.get('chr1', lengths.get('1'))
+    return chr1_length is None or chr1_length == GRCH38_CHR1_LENGTH
+
+
 def test_input_files(args):
     filelist = [args.reference, args.tumor_phased_vcf, args.normal_phased_vcf, args.centromere, args.cancer_genes,
-                args.user_input_genes, args.breakpoints]
+                args.breakpoints]
 
     if len(args.target_bam) > 1:
         raise Exception("More than 1 input bam currently not supported")

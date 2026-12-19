@@ -146,6 +146,25 @@ def chromosomes_sorter(label):
     return key
 
 
+def match_chr_naming(in_path, out_path, use_chr):
+    """
+    Writes a copy of a BED-like annotation file (genes, centromeres) with chromosome
+    names converted to the chr/nochr convention of the input data. Returns the path to use.
+    """
+    with open(in_path) as f:
+        lines = [l for l in f if l.strip() and not l.startswith(('#', 'track', 'browser'))]
+    if not lines or lines[0].startswith('chr') == use_chr:
+        return in_path
+
+    with open(out_path, 'w') as out:
+        for line in lines:
+            if use_chr:
+                out.write('chr' + line)
+            else:
+                out.write(line[3:] if line.startswith('chr') else line)
+    return out_path
+
+
 def csv_df_chromosomes_sorter(path, names, sept='\t'):
     try:
         dataframe = pd.read_csv(path, sep=sept, names=names, header=None)

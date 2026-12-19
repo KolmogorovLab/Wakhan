@@ -1,4 +1,4 @@
-import csv
+import numpy as np
 import pandas as pd
 import os
 import statistics
@@ -115,38 +115,6 @@ def snps_frequencies_chrom_genes(df_snps_frequencies, args):
 
     df_genes_all = csv_df_chromosomes_sorter(args.cancer_genes, ['chr', 'start', 'end', 'gene'])
     df_empty = pd.DataFrame(columns=['chr', 'start', 'end', 'gene', 'hp1', 'hp2'])
-    if args.user_input_genes:
-        with open(args.user_input_genes, 'r') as file:
-            entries = file.readlines()
-        if "\t" in entries[0]:
-            entries = [line.rstrip('\n').split('\t')[3] for line in entries]
-        else:
-            entries = [line.rstrip('\n') for line in entries]
-        if args.reference_name:#not entries[0] in ['chm13','grch38']:
-            ref = args.reference_name #default
-        else:
-            ref = 'grch38'
-        prefix, filename = os.path.split(args.cancer_genes)
-        ref_name = prefix + '/' + ref + '_genes.tsv'
-        chroms = []
-        starts = []
-        ends = []
-        genes = []
-        with open(ref_name, 'r') as file:
-            tsv_reader = csv.reader(file, delimiter='\t')
-            for row in tsv_reader:
-                if row[3] in entries:
-                    chroms.append(row[0])
-                    starts.append(row[1])
-                    ends.append(row[2])
-                    genes.append(row[3])
-
-        data = {"chr": chroms, "start": starts, "end": ends, "gene": genes}
-        df_user_genes = pd.DataFrame(data)
-        if not df_user_genes.empty:
-            write_df_csv(df_user_genes, args.out_dir_plots + '/data_phasing/user_genes.csv')
-            df_genes_all = csv_df_chromosomes_sorter(args.out_dir_plots + '/data_phasing/user_genes.csv', ['chr', 'start', 'end', 'gene'])
-
     chroms = get_contigs_list(args.contigs)
     for index, chrom in enumerate(chroms):
         df = df_snps_frequencies[df_snps_frequencies['chr'] == chrom]
@@ -154,39 +122,25 @@ def snps_frequencies_chrom_genes(df_snps_frequencies, args):
 
         if not df_genes.empty:
 
-            # df = dict(tuple(df_snps.groupby('hp')))
-            haplotype_1_position = df.pos.values.tolist()
+            # mean het SNP frequencies between the SNPs nearest to gene start and end
+            positions = np.asarray(df.pos.values, dtype=np.int64)
             haplotype_1_coverage = df.freq_value_b.values.tolist()
-            haplotype_2_position = df.pos.values.tolist()
             haplotype_2_coverage = df.freq_value_a.values.tolist()
 
             snps_haplotype1_mean = []
-            for index, (i,j) in enumerate(zip(df_genes.start.values.tolist(), df_genes.end.values.tolist())):
-                sub_list = []
-                try:
-                    sub_list = haplotype_1_coverage[haplotype_1_position.index(
-                        min(haplotype_1_position, key=lambda x:abs(x-i))):haplotype_1_position.index(
-                        min(haplotype_1_position, key=lambda x:abs(x-j)))]
-                except ValueError:
-                    logger.info('No Hets pileup found!')
-                if sub_list:
-                    snps_haplotype1_mean.append(statistics.mean(sub_list))
-                else:
-                    snps_haplotype1_mean.append(0)
-
             snps_haplotype2_mean = []
-            for index, (i, j) in enumerate(zip(df_genes.start.values.tolist(), df_genes.end.values.tolist())):
-                sub_list = []
-                try:
-                    sub_list = haplotype_2_coverage[haplotype_2_position.index(
-                        min(haplotype_2_position, key=lambda x: abs(x - i))):haplotype_2_position.index(
-                        min(haplotype_2_position, key=lambda x: abs(x - j)))]
-                except ValueError:
+            for i, j in zip(df_genes.start.values.tolist(), df_genes.end.values.tolist()):
+                if len(positions) == 0:
                     logger.info('No Hets pileup found!')
-                if sub_list:
-                    snps_haplotype2_mean.append(statistics.mean(sub_list))
-                else:
+                    snps_haplotype1_mean.append(0)
                     snps_haplotype2_mean.append(0)
+                    continue
+                start_idx = int(np.argmin(np.abs(positions - i)))
+                end_idx = int(np.argmin(np.abs(positions - j)))
+                sub_list_1 = haplotype_1_coverage[start_idx:end_idx]
+                sub_list_2 = haplotype_2_coverage[start_idx:end_idx]
+                snps_haplotype1_mean.append(statistics.mean(sub_list_1) if sub_list_1 else 0)
+                snps_haplotype2_mean.append(statistics.mean(sub_list_2) if sub_list_2 else 0)
 
             #snps_mean = [round(i + j, 2) for i, j in zip(snps_haplotype1_mean, snps_haplotype2_mean)]
             if len(snps_haplotype1_mean) == 0:

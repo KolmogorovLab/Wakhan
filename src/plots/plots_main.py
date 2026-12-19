@@ -1150,10 +1150,7 @@ def copy_number_plots_genome_breakpoints_cytos(centers, integer_fractional_cente
 
     #cytobands
     fileDir = os.path.dirname(__file__)
-    if '13' in args.reference_name:
-        cytos_file = os.path.join(fileDir, "annotations/chm13.cytobands.bed")
-    else:
-        cytos_file = os.path.join(fileDir, "annotations/grch38.cytobands.bed")
+    cytos_file = os.path.join(fileDir, "annotations/grch38.cytobands.bed")
     df = pd.read_csv(cytos_file, sep='\t', header=None, names=['chrom', 'start', 'end', 'name', 'gieStain'])
     #df = df_chromosomes_sorter(df, names=['chr', 'start', 'end', 'name', 'gieStain'])
     plot_cytobands_genome_wide(fig, df)
@@ -2436,10 +2433,7 @@ def copy_number_plots_genome_breakpoints_subclonal_cytos(centers, integer_fracti
 
     #cytobands
     fileDir = os.path.dirname(__file__)
-    if '13' in args.reference_name:
-        cytos_file = os.path.join(fileDir, "annotations/chm13.cytobands.bed")
-    else:
-        cytos_file = os.path.join(fileDir, "annotations/grch38.cytobands.bed")
+    cytos_file = os.path.join(fileDir, "annotations/grch38.cytobands.bed")
     df = pd.read_csv(cytos_file, sep='\t', header=None, names=['chrom', 'start', 'end', 'name', 'gieStain'])
     #df = df_chromosomes_sorter(df, names=['chr', 'start', 'end', 'name', 'gieStain'])
     plot_cytobands_genome_wide(fig, df)
